@@ -160,7 +160,7 @@ func (fs *databaseFileSystem) remove(name string, recursive bool) error {
 		err = fs.db.QueryRow(fs.q("SELECT COUNT(*) FROM sftp_files WHERE user_id=? AND substr(path,1,?)=?"), fs.userID, len(name)+1, name+"/").Scan(&count)
 		if err != nil { return err }; if count > 0 { return errors.New("directory not empty") }
 	}
-	_, err = fs.db.Exec(fs.q("DELETE FROM sftp_files WHERE user_id=? AND (path=? OR path LIKE ?)"), fs.userID, name, name+"/%")
+	_, err = fs.db.Exec(fs.q("DELETE FROM sftp_files WHERE user_id=? AND (path=? OR substr(path,1,?)=?)"), fs.userID, name, len(name)+1, name+"/")
 	return err
 }
 
@@ -172,13 +172,13 @@ func (fs *databaseFileSystem) rename(oldName, newName string) error {
 	if _, err = fs.get(newName); err == nil { return os.ErrExist } else if !errors.Is(err, sql.ErrNoRows) { return err }
 	parent := fs.parent(newName); if parent != "." { if _, err = fs.get(parent); err != nil { return os.ErrNotExist } }
 	tx, err := fs.db.Begin(); if err != nil { return err }; defer tx.Rollback()
-	rows, err := tx.Query(fs.q("SELECT path,is_directory,content,mode,size,mod_time,access_time FROM sftp_files WHERE user_id=? AND (path=? OR path LIKE ?)"), fs.userID, oldName, oldName+"/%")
+	rows, err := tx.Query(fs.q("SELECT path,is_directory,content,mode,size,mod_time,access_time FROM sftp_files WHERE user_id=? AND (path=? OR path LIKE ?)"), fs.userID, oldName, len(oldName)+1, oldName+"/")
 	if err != nil { return err }
 	type item struct { p string; d bool; b []byte; m, s int64; mt, at time.Time }
 	var items []item
 	for rows.Next() { var v item; if err := rows.Scan(&v.p,&v.d,&v.b,&v.m,&v.s,&v.mt,&v.at); err != nil { rows.Close(); return err }; items=append(items,v) }
 	if err := rows.Err(); err != nil { rows.Close(); return err }; rows.Close()
-	_, err = tx.Exec(fs.q("DELETE FROM sftp_files WHERE user_id=? AND (path=? OR path LIKE ?)"), fs.userID, newName, newName+"/%"); if err != nil { return err }
+	_, err = tx.Exec(fs.q("DELETE FROM sftp_files WHERE user_id=? AND (path=? OR path LIKE ?)"), fs.userID, newName, len(newName)+1, newName+"/"); if err != nil { return err }
 	_, err = tx.Exec(fs.q("DELETE FROM sftp_files WHERE user_id=? AND (path=? OR path LIKE ?)"), fs.userID, oldName, oldName+"/%"); if err != nil { return err }
 	for _, v := range items {
 		dest := newName + strings.TrimPrefix(v.p, oldName)
