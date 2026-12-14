@@ -80,7 +80,7 @@ func (fs *databaseFileSystem) mkdir(name string, mode os.FileMode) error {
 	name, err := fs.clean(name); if err != nil { return err }
 	if name == "" { return fs.ensureRoot() }
 	parent := fs.parent(name)
-	if _, err = fs.get(parent); err != nil { return os.ErrNotExist }
+	parentEntry, parentErr := fs.get(parent); if parentErr != nil || !parentEntry.dir { return os.ErrNotExist }
 	if _, err = fs.db.Exec(fs.q(`INSERT INTO sftp_files(user_id,path,is_directory,content,mode,size,mod_time,access_time)
 		VALUES(?,?,TRUE,NULL,?,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`), fs.userID, name, int64(mode.Perm())); err != nil { return err }
 	return nil
@@ -133,7 +133,7 @@ func (fs *databaseFileSystem) write(name string) (io.WriterAt, error) {
 		e, _ := fs.get(name); if e.dir { return nil, errors.New("is a directory") }
 	} else if !errors.Is(err, os.ErrNotExist) { return nil, err }
 	parent := fs.parent(name)
-	if _, err := fs.get(parent); err != nil { return nil, os.ErrNotExist }
+	parentEntry, parentErr := fs.get(parent); if parentErr != nil || !parentEntry.dir { return nil, os.ErrNotExist }
 	return &dbWriter{fs:fs, name:name, mode:0644, data:[]byte{}}, nil
 }
 
@@ -155,6 +155,8 @@ func (fs *databaseFileSystem) list(name string) ([]os.FileInfo, error) {
 func (fs *databaseFileSystem) remove(name string, recursive bool) error {
 	name, err := fs.clean(name); if err != nil { return err }; if name == "" { return os.ErrPermission }
 	e, err := fs.get(name); if err != nil { return err }
+	if recursive && !e.dir { return errors.New("not a directory") }
+	if !recursive && e.dir { return errors.New("is a directory") }
 	if e.dir && !recursive {
 		var count int
 		err = fs.db.QueryRow(fs.q("SELECT COUNT(*) FROM sftp_files WHERE user_id=? AND substr(path,1,?)=?"), fs.userID, len(name)+1, name+"/").Scan(&count)
@@ -170,7 +172,7 @@ func (fs *databaseFileSystem) rename(oldName, newName string) error {
 	if oldName == "" || newName == "" || strings.HasPrefix(newName, oldName+"/") { return os.ErrInvalid }
 	if _, err = fs.get(oldName); err != nil { return err }
 	if _, err = fs.get(newName); err == nil { return os.ErrExist } else if !errors.Is(err, os.ErrNotExist) { return err }
-	parent := fs.parent(newName); if parent != "." { if _, err = fs.get(parent); err != nil { return os.ErrNotExist } }
+	parent := fs.parent(newName); parentEntry, parentErr := fs.get(parent); if parentErr != nil || !parentEntry.dir { return os.ErrNotExist }
 	tx, err := fs.db.Begin(); if err != nil { return err }; defer tx.Rollback()
 	rows, err := tx.Query(fs.q("SELECT path,is_directory,content,mode,size,mod_time,access_time FROM sftp_files WHERE user_id=? AND (path=? OR substr(path,1,?)=?)"), fs.userID, oldName, len(oldName)+1, oldName+"/")
 	if err != nil { return err }
