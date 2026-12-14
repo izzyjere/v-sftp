@@ -1,4 +1,4 @@
-CREATE TABLE sftp_users (
+CREATE TABLE IF NOT EXISTS sftp_users (
   id SERIAL PRIMARY KEY,
   display_name TEXT NOT NULL,
   group_name TEXT NOT NULL,
