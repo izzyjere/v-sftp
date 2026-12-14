@@ -69,7 +69,7 @@ func (fs *databaseFileSystem) get(name string) (*dbEntry, error) {
 	var mod, atime time.Time
 	err = fs.db.QueryRow(fs.q("SELECT path,is_directory,content,mode,mod_time,access_time FROM sftp_files WHERE user_id=? AND path=?"), fs.userID, name).
 		Scan(&e.path, &e.dir, &e.data, &mode, &mod, &atime)
-	if err != nil { return nil, err }
+	if errors.Is(err, sql.ErrNoRows) { return nil, os.ErrNotExist }; if err != nil { return nil, err }
 	e.mode, e.mod, e.atime = os.FileMode(mode), mod, atime
 	if e.dir { e.mode |= os.ModeDir }
 	return &e, nil
@@ -131,7 +131,7 @@ func (fs *databaseFileSystem) write(name string) (io.WriterAt, error) {
 	if name == "" { return nil, errors.New("cannot write root directory") }
 	if _, err := fs.get(name); err == nil {
 		e, _ := fs.get(name); if e.dir { return nil, errors.New("is a directory") }
-	} else if !errors.Is(err, sql.ErrNoRows) { return nil, err }
+	} else if !errors.Is(err, os.ErrNotExist) { return nil, err }
 	parent := fs.parent(name)
 	if _, err := fs.get(parent); err != nil { return nil, os.ErrNotExist }
 	return &dbWriter{fs:fs, name:name, mode:0644, data:[]byte{}}, nil
@@ -169,7 +169,7 @@ func (fs *databaseFileSystem) rename(oldName, newName string) error {
 	newName, err = fs.clean(newName); if err != nil { return err }
 	if oldName == "" || newName == "" || strings.HasPrefix(newName, oldName+"/") { return os.ErrInvalid }
 	if _, err = fs.get(oldName); err != nil { return err }
-	if _, err = fs.get(newName); err == nil { return os.ErrExist } else if !errors.Is(err, sql.ErrNoRows) { return err }
+	if _, err = fs.get(newName); err == nil { return os.ErrExist } else if !errors.Is(err, os.ErrNotExist) { return err }
 	parent := fs.parent(newName); if parent != "." { if _, err = fs.get(parent); err != nil { return os.ErrNotExist } }
 	tx, err := fs.db.Begin(); if err != nil { return err }; defer tx.Rollback()
 	rows, err := tx.Query(fs.q("SELECT path,is_directory,content,mode,size,mod_time,access_time FROM sftp_files WHERE user_id=? AND (path=? OR substr(path,1,?)=?)"), fs.userID, oldName, len(oldName)+1, oldName+"/")
