@@ -195,7 +195,7 @@ func (fs *databaseFileSystem) stat(name string) (os.FileInfo, error) {
 	var size int64 = int64(len(e.data)); if e.dir { size = 0 }
 	return dbFileInfo{name:path.Base(e.path), size:size, mode:e.mode, mod:e.mod}, nil
 }
-func (fs *databaseFileSystem) setstat(name string, attrs *sftp.Attributes) error {
+func (fs *databaseFileSystem) setstat(name string, attrs *sftp.FileStat) error {
 	if attrs == nil { return nil }
 	name, err := fs.clean(name); if err != nil { return err }
 	e, err := fs.get(name); if err != nil { return err }
