@@ -36,6 +36,7 @@ type SftpHandler struct {
 // relative to the user's configured root directory.
 func (h *SftpHandler) resolvePath(requested string) (string, error) {
 	h.logger.Infof("Resolving path for request: %s", requested)
+	if h.storageBackend == "database" { return h.dbFS.clean(requested) }
 
 	// Base directory under which all user roots must live
 	baseRoot := getEnvOrDefault("BASE_FS_ROOT", "./data/fs")
