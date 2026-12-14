@@ -417,7 +417,8 @@ func (h *SftpHandler) Lstat(r *sftp.Request) (sftp.ListerAt, error) {
 		h.logger.Errorf("Error resolving lstat path: %v", err)
 		return nil, err
 	}
-	if h.storageBackend == "database" { fi, err := h.dbFS.stat(r.Filepath); if err != nil { return nil, err }; return listerFromFileInfo([]os.FileInfo{fi}), nil }\n\tfi, err := os.Lstat(absPath)
+	if h.storageBackend == "database" { fi, err := h.dbFS.stat(r.Filepath); if err != nil { return nil, err }; return listerFromFileInfo([]os.FileInfo{fi}), nil }
+	fi, err := os.Lstat(absPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			h.logger.Warnf("Path does not exist for lstat: %s", absPath)
@@ -444,7 +445,8 @@ func (h *SftpHandler) Stat(r *sftp.Request) (sftp.ListerAt, error) {
 		h.logger.Errorf("Error resolving stat path: %v", err)
 		return nil, err
 	}
-	if h.storageBackend == "database" { fi, err := h.dbFS.stat(r.Filepath); if err != nil { return nil, err }; return listerFromFileInfo([]os.FileInfo{fi}), nil }\n\tfi, err := os.Stat(absPath)
+	if h.storageBackend == "database" { fi, err := h.dbFS.stat(r.Filepath); if err != nil { return nil, err }; return listerFromFileInfo([]os.FileInfo{fi}), nil }
+	fi, err := os.Stat(absPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			h.logger.Warnf("Path does not exist for stat: %s", absPath)
