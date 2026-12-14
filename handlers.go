@@ -207,7 +207,27 @@ func (h *SftpHandler) Filecmd(r *sftp.Request) error {
 		h.logger.Errorf("Error resolving file path: %v", err)
 		return err
 	}
-	if h.storageBackend == "database" {\n\t\tswitch r.Method {\n\t\tcase SSH_FXP_REMOVE: if !h.hasPermission(PermDelete) { return os.ErrPermission }; return h.dbFS.remove(r.Filepath, false)\n\t\tcase SSH_FXP_RENAME: if !h.hasPermission(PermWrite) { return os.ErrPermission }; return h.dbFS.rename(r.Filepath, r.Target)\n\t\tcase SSH_FXP_MKDIR: if !h.hasPermission(PermWrite) { return os.ErrPermission }; return h.dbFS.mkdir(r.Filepath, 0755)\n\t\tcase SSH_FXP_RMDIR: if !h.hasPermission(PermDelete) { return os.ErrPermission }; return h.dbFS.remove(r.Filepath, true)\n\t\tcase SSH_FXP_SET_STAT: if !h.hasPermission(PermWrite) { return os.ErrPermission }; return h.dbFS.setstat(r.Filepath, r.Attributes())\n\t\tdefault: return os.ErrInvalid\n\t\t}\n\t}\n\tswitch r.Method {\n\tcase SSH_FXP_REMOVE:
+	if h.storageBackend == "database" {
+		switch r.Method {
+		case SSH_FXP_REMOVE:
+			if !h.hasPermission(PermDelete) { return os.ErrPermission }
+			return h.dbFS.remove(r.Filepath, false)
+		case SSH_FXP_RENAME:
+			if !h.hasPermission(PermWrite) { return os.ErrPermission }
+			return h.dbFS.rename(r.Filepath, r.Target)
+		case SSH_FXP_MKDIR:
+			if !h.hasPermission(PermWrite) { return os.ErrPermission }
+			return h.dbFS.mkdir(r.Filepath, 0755)
+		case SSH_FXP_RMDIR:
+			if !h.hasPermission(PermDelete) { return os.ErrPermission }
+			return h.dbFS.remove(r.Filepath, true)
+		case SSH_FXP_SET_STAT:
+			if !h.hasPermission(PermWrite) { return os.ErrPermission }
+			return h.dbFS.setstat(r.Filepath, r.Attributes())
+		default:
+			return os.ErrInvalid
+		}
+	}switch r.Method {\n\tcase SSH_FXP_REMOVE:
 		if !h.hasPermission(PermDelete) {
 			h.logger.Warnf("Delete permission denied for user: %s", h.user.Username)
 			return os.ErrPermission
