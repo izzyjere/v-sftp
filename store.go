@@ -54,6 +54,7 @@ func NewUserStore(dsn string) *UserStore {
 		logger.Fatalf("Failed to apply DDL: %v", err)
 	}
 
+	if err := ensureFilesystemSchema(db, dbType); err != nil { logger.Fatalf("Failed to initialise filesystem schema: %v", err) }
 	return &UserStore{db: db, logger: logger, dbType: dbType }
 }
 
@@ -142,4 +143,31 @@ func (s *UserStore) FetchUserByUsername(ctx context.Context, username string) (*
         return nil, err
     }
     return &user, nil
+}
+
+ 
+// ensureFilesystemSchema is independent of the user-table bootstrap so existing
+// installations receive the virtual filesystem table on upgrade.
+func ensureFilesystemSchema(db *sql.DB, dbType string) error {
+	payloadType := "BLOB"
+	if strings.EqualFold(dbType, "postgres") { payloadType = "BYTEA" }
+	ddl := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS sftp_files (
+		id BIGSERIAL PRIMARY KEY,
+		user_id BIGINT NOT NULL REFERENCES sftp_users(id) ON DELETE CASCADE,
+		path TEXT NOT NULL,
+		is_directory BOOLEAN NOT NULL DEFAULT FALSE,
+		content %s,
+		mode BIGINT NOT NULL DEFAULT 420,
+		size BIGINT NOT NULL DEFAULT 0,
+		mod_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		access_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		UNIQUE(user_id, path)
+	)`, payloadType)
+	if !strings.EqualFold(dbType, "postgres") {
+		ddl = strings.Replace(ddl, "BIGSERIAL PRIMARY KEY", "INTEGER PRIMARY KEY AUTOINCREMENT", 1)
+		ddl = strings.Replace(ddl, "BIGINT NOT NULL REFERENCES", "INTEGER NOT NULL REFERENCES", 1)
+		ddl = strings.ReplaceAll(ddl, "TIMESTAMP NOT NULL", "DATETIME NOT NULL")
+	}
+	_, err := db.Exec(ddl)
+	return err
 }
