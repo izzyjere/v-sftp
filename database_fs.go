@@ -74,7 +74,7 @@ func (fs *databaseFileSystem) get(name string) (*dbEntry, error) {
 	return &e, nil
 }
 
-func (fs *databaseFileSystem) parent(name string) string { return path.Dir(name) }
+func (fs *databaseFileSystem) parent(name string) string { p := path.Dir(name); if p == "." { return "" }; return p }
 func (fs *databaseFileSystem) mkdir(name string, mode os.FileMode) error {
 	name, err := fs.clean(name); if err != nil { return err }
 	if name == "" { return fs.ensureRoot() }
@@ -114,7 +114,7 @@ func (w *dbWriter) Close() error {
 	if w.closed { return nil }; w.closed = true
 	tx, err := w.fs.db.Begin(); if err != nil { return err }
 	defer tx.Rollback()
-	parent := path.Dir(w.name)
+	parent := w.fs.parent(w.name)
 	var parentOK int
 	err = tx.QueryRow(w.fs.q("SELECT 1 FROM sftp_files WHERE user_id=? AND path=? AND is_directory=TRUE"), w.fs.userID, parent).Scan(&parentOK)
 	if err != nil { return os.ErrNotExist }
@@ -131,7 +131,7 @@ func (fs *databaseFileSystem) write(name string) (io.WriterAt, error) {
 	if _, err := fs.get(name); err == nil {
 		e, _ := fs.get(name); if e.dir { return nil, errors.New("is a directory") }
 	} else if !errors.Is(err, sql.ErrNoRows) { return nil, err }
-	parent := path.Dir(name)\n\tif parent != "." { if _, err := fs.get(parent); err != nil { return nil, os.ErrNotExist } } else if err := fs.ensureRoot(); err != nil { return nil, err }\n\treturn &dbWriter{fs:fs, name:name, mode:0644, data:[]byte{}}, nil
+	parent := fs.parent(name)\n\tif parent != "." { if _, err := fs.get(parent); err != nil { return nil, os.ErrNotExist } } else if err := fs.ensureRoot(); err != nil { return nil, err }\n\treturn &dbWriter{fs:fs, name:name, mode:0644, data:[]byte{}}, nil
 }
 
 func (fs *databaseFileSystem) list(name string) ([]os.FileInfo, error) {
@@ -143,7 +143,7 @@ func (fs *databaseFileSystem) list(name string) ([]os.FileInfo, error) {
 	for rows.Next() {
 		var p string; var dir bool; var mode, size int64; var mod, atime time.Time
 		if err := rows.Scan(&p,&dir,&mode,&size,&mod,&atime); err != nil { return nil, err }
-		if p == name || path.Dir(p) != name { continue }
+		if p == name || fs.parent(p) != name { continue }
 		m := os.FileMode(mode); if dir { m |= os.ModeDir }
 		out = append(out, dbFileInfo{name:path.Base(p), size:size, mode:m, mod:mod})
 	}
@@ -168,7 +168,7 @@ func (fs *databaseFileSystem) rename(oldName, newName string) error {
 	newName, err = fs.clean(newName); if err != nil { return err }
 	if oldName == "" || newName == "" || strings.HasPrefix(newName, oldName+"/") { return os.ErrInvalid }
 	if _, err = fs.get(oldName); err != nil { return err }
-	parent := path.Dir(newName); if parent != "." { if _, err = fs.get(parent); err != nil { return os.ErrNotExist } }
+	parent := fs.parent(newName); if parent != "." { if _, err = fs.get(parent); err != nil { return os.ErrNotExist } }
 	tx, err := fs.db.Begin(); if err != nil { return err }; defer tx.Rollback()
 	rows, err := tx.Query(fs.q("SELECT path,is_directory,content,mode,size,mod_time,access_time FROM sftp_files WHERE user_id=? AND (path=? OR path LIKE ?)"), fs.userID, oldName, oldName+"/%")
 	if err != nil { return err }
@@ -192,6 +192,7 @@ func (fs *databaseFileSystem) stat(name string) (os.FileInfo, error) {
 	return dbFileInfo{name:path.Base(e.path), size:size, mode:e.mode, mod:e.mod}, nil
 }
 func (fs *databaseFileSystem) setstat(name string, attrs *sftp.Attributes) error {
+	if attrs == nil { return nil }
 	name, err := fs.clean(name); if err != nil { return err }
 	e, err := fs.get(name); if err != nil { return err }
 	mode, mod := int64(e.mode.Perm()), e.mod
