@@ -131,13 +131,13 @@ func (fs *databaseFileSystem) write(name string) (io.WriterAt, error) {
 	if _, err := fs.get(name); err == nil {
 		e, _ := fs.get(name); if e.dir { return nil, errors.New("is a directory") }
 	} else if !errors.Is(err, sql.ErrNoRows) { return nil, err }
-	return &dbWriter{fs:fs, name:name, mode:0644, data:[]byte{}}, nil
+	parent := path.Dir(name)\n\tif parent != "." { if _, err := fs.get(parent); err != nil { return nil, os.ErrNotExist } } else if err := fs.ensureRoot(); err != nil { return nil, err }\n\treturn &dbWriter{fs:fs, name:name, mode:0644, data:[]byte{}}, nil
 }
 
 func (fs *databaseFileSystem) list(name string) ([]os.FileInfo, error) {
 	name, err := fs.clean(name); if err != nil { return nil, err }
 	e, err := fs.get(name); if err != nil { return nil, err }; if !e.dir { return nil, errors.New("not a directory") }
-	rows, err := fs.db.Query(fs.q("SELECT path,is_directory,mode,size,mod_time,access_time FROM sftp_files WHERE user_id=? AND path LIKE ?"), fs.userID, namePrefix(name))
+	rows, err := fs.db.Query(fs.q("SELECT path,is_directory,mode,size,mod_time,access_time FROM sftp_files WHERE user_id=?"), fs.userID)
 	if err != nil { return nil, err }; defer rows.Close()
 	var out []os.FileInfo
 	for rows.Next() {
@@ -168,7 +168,7 @@ func (fs *databaseFileSystem) rename(oldName, newName string) error {
 	newName, err = fs.clean(newName); if err != nil { return err }
 	if oldName == "" || newName == "" || strings.HasPrefix(newName, oldName+"/") { return os.ErrInvalid }
 	if _, err = fs.get(oldName); err != nil { return err }
-	if _, err = fs.get(path.Dir(newName)); err != nil { return os.ErrNotExist }
+	parent := path.Dir(newName); if parent != "." { if _, err = fs.get(parent); err != nil { return os.ErrNotExist } }
 	tx, err := fs.db.Begin(); if err != nil { return err }; defer tx.Rollback()
 	rows, err := tx.Query(fs.q("SELECT path,is_directory,content,mode,size,mod_time,access_time FROM sftp_files WHERE user_id=? AND (path=? OR path LIKE ?)"), fs.userID, oldName, oldName+"/%")
 	if err != nil { return err }
