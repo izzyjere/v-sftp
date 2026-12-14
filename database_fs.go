@@ -170,7 +170,8 @@ func (fs *databaseFileSystem) rename(oldName, newName string) error {
 	oldName, err := fs.clean(oldName); if err != nil { return err }
 	newName, err = fs.clean(newName); if err != nil { return err }
 	if oldName == "" || newName == "" || strings.HasPrefix(newName, oldName+"/") { return os.ErrInvalid }
-	if _, err = fs.get(oldName); err != nil { return err }\n\tif _, err = fs.get(newName); err == nil { return os.ErrExist } else if !errors.Is(err, sql.ErrNoRows) { return err }
+	if _, err = fs.get(oldName); err != nil { return err }
+	if _, err = fs.get(newName); err == nil { return os.ErrExist } else if !errors.Is(err, sql.ErrNoRows) { return err }
 	parent := fs.parent(newName); if parent != "." { if _, err = fs.get(parent); err != nil { return os.ErrNotExist } }
 	tx, err := fs.db.Begin(); if err != nil { return err }; defer tx.Rollback()
 	rows, err := tx.Query(fs.q("SELECT path,is_directory,content,mode,size,mod_time,access_time FROM sftp_files WHERE user_id=? AND (path=? OR path LIKE ?)"), fs.userID, oldName, oldName+"/%")
@@ -201,7 +202,8 @@ func (fs *databaseFileSystem) setstat(name string, attrs *sftp.Attributes) error
 	mode, mod := int64(e.mode.Perm()), e.mod
 	if attrs.Mode != 0 { mode = int64(attrs.Mode & 0777) }
 	if attrs.Mtime != 0 { mod = time.Unix(int64(attrs.Mtime),0) }
-	targetSize := int64(attrs.Size)\n\tif targetSize > 0 && !e.dir { if int64(len(e.data)) > targetSize { e.data=e.data[:int(targetSize)] } else { e.data=append(e.data,make([]byte,int(targetSize)-len(e.data))...) } }
+	targetSize := int64(attrs.Size)
+	if targetSize > 0 && !e.dir { if int64(len(e.data)) > targetSize { e.data=e.data[:int(targetSize)] } else { e.data=append(e.data,make([]byte,int(targetSize)-len(e.data))...) } }
 	_, err = fs.db.Exec(fs.q("UPDATE sftp_files SET mode=?,content=?,size=?,mod_time=? WHERE user_id=? AND path=?"), mode, nullableContent(e.dir,e.data),len(e.data),mod,fs.userID,name)
 	return err
 }
