@@ -27,6 +27,8 @@ const (
 type SftpHandler struct {
 	user   *User
 	logger *zap.SugaredLogger
+	storageBackend string
+	dbFS *databaseFileSystem
 }
 
 // resolvePath returns absolute canonical path for requested path inside user's root.
@@ -155,6 +157,7 @@ func (h *SftpHandler) Fileread(r *sftp.Request) (io.ReaderAt, error) {
 		return nil, err
 	}
 
+	if h.storageBackend == "database" { return h.dbFS.read(r.Filepath) }
 	// Open the file for reading
 	file, err := os.Open(absPath)
 	if err != nil {
@@ -178,6 +181,7 @@ func (h *SftpHandler) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 		h.logger.Errorf("Error resolving file path: %v", err)
 		return nil, err
 	}
+	if h.storageBackend == "database" { return h.dbFS.write(r.Filepath) }
 	// Ensure the directory exists
 	dir := filepath.Dir(absPath)
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -202,8 +206,7 @@ func (h *SftpHandler) Filecmd(r *sftp.Request) error {
 		h.logger.Errorf("Error resolving file path: %v", err)
 		return err
 	}
-	switch r.Method {
-	case SSH_FXP_REMOVE:
+	if h.storageBackend == "database" {\n\t\tswitch r.Method {\n\t\tcase SSH_FXP_REMOVE: if !h.hasPermission(PermDelete) { return os.ErrPermission }; return h.dbFS.remove(r.Filepath, false)\n\t\tcase SSH_FXP_RENAME: if !h.hasPermission(PermWrite) { return os.ErrPermission }; return h.dbFS.rename(r.Filepath, r.Target)\n\t\tcase SSH_FXP_MKDIR: if !h.hasPermission(PermWrite) { return os.ErrPermission }; return h.dbFS.mkdir(r.Filepath, 0755)\n\t\tcase SSH_FXP_RMDIR: if !h.hasPermission(PermDelete) { return os.ErrPermission }; return h.dbFS.remove(r.Filepath, true)\n\t\tcase SSH_FXP_SET_STAT: if !h.hasPermission(PermWrite) { return os.ErrPermission }; return h.dbFS.setstat(r.Filepath, r.Attributes())\n\t\tdefault: return os.ErrInvalid\n\t\t}\n\t}\n\tswitch r.Method {\n\tcase SSH_FXP_REMOVE:
 		if !h.hasPermission(PermDelete) {
 			h.logger.Warnf("Delete permission denied for user: %s", h.user.Username)
 			return os.ErrPermission
@@ -341,6 +344,7 @@ func (h *SftpHandler) Filelist(r *sftp.Request) (sftp.ListerAt, error) {
 		h.logger.Errorf("Error resolving directory path: %v", err)
 		return nil, err
 	}
+	if h.storageBackend == "database" { fis, err := h.dbFS.list(r.Filepath); if err != nil { return nil, err }; return listerFromFileInfo(fis), nil }
 	// Read the directory contents
 	fis, err := os.Open(absPath)
 	if err != nil {
@@ -392,7 +396,7 @@ func (h *SftpHandler) Lstat(r *sftp.Request) (sftp.ListerAt, error) {
 		h.logger.Errorf("Error resolving lstat path: %v", err)
 		return nil, err
 	}
-	fi, err := os.Lstat(absPath)
+	if h.storageBackend == "database" { fi, err := h.dbFS.stat(r.Filepath); if err != nil { return nil, err }; return listerFromFileInfo([]os.FileInfo{fi}), nil }\n\tfi, err := os.Lstat(absPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			h.logger.Warnf("Path does not exist for lstat: %s", absPath)
@@ -419,7 +423,7 @@ func (h *SftpHandler) Stat(r *sftp.Request) (sftp.ListerAt, error) {
 		h.logger.Errorf("Error resolving stat path: %v", err)
 		return nil, err
 	}
-	fi, err := os.Stat(absPath)
+	if h.storageBackend == "database" { fi, err := h.dbFS.stat(r.Filepath); if err != nil { return nil, err }; return listerFromFileInfo([]os.FileInfo{fi}), nil }\n\tfi, err := os.Stat(absPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			h.logger.Warnf("Path does not exist for stat: %s", absPath)
