@@ -38,6 +38,7 @@ func (fs *databaseFileSystem) q(query string) string {
 func (fs *databaseFileSystem) clean(name string) (string, error) {
 	if strings.ContainsRune(name, 0) { return "", os.ErrInvalid }
 	name = strings.ReplaceAll(name, "\\", "/")
+	for _, segment := range strings.Split(name, "/") { if segment == ".." { return "", os.ErrPermission } }
 	name = strings.TrimLeft(name, "/")
 	clean := path.Clean("/" + name)
 	if clean == "/.." || strings.HasPrefix(clean, "/../") { return "", os.ErrPermission }
@@ -131,7 +132,9 @@ func (fs *databaseFileSystem) write(name string) (io.WriterAt, error) {
 	if _, err := fs.get(name); err == nil {
 		e, _ := fs.get(name); if e.dir { return nil, errors.New("is a directory") }
 	} else if !errors.Is(err, sql.ErrNoRows) { return nil, err }
-	parent := fs.parent(name)\n\tif parent != "." { if _, err := fs.get(parent); err != nil { return nil, os.ErrNotExist } } else if err := fs.ensureRoot(); err != nil { return nil, err }\n\treturn &dbWriter{fs:fs, name:name, mode:0644, data:[]byte{}}, nil
+	parent := fs.parent(name)
+	if _, err := fs.get(parent); err != nil { return nil, os.ErrNotExist }
+	return &dbWriter{fs:fs, name:name, mode:0644, data:[]byte{}}, nil
 }
 
 func (fs *databaseFileSystem) list(name string) ([]os.FileInfo, error) {
