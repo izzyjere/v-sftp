@@ -55,7 +55,7 @@ func TestDatabaseFilesystemRoundTripAndRename(t *testing.T) {
 	if err := fs.rename("docs/report.txt", "docs/renamed.txt"); err != nil { t.Fatal(err) }
 	if _, err := fs.stat("docs/renamed.txt"); err != nil { t.Fatal(err) }
 	if err := fs.remove("docs/renamed.txt", false); err != nil { t.Fatal(err) }
-	if _, err := fs.stat("docs/renamed.txt"); !os.IsNotExist(err) && err == nil { t.Fatal("removed file still exists") }
+	if _, err := fs.stat("docs/renamed.txt"); !os.IsNotExist(err) { t.Fatalf("removed file stat error = %v, want not-exist", err) }
 }
 
 func TestDatabaseFilesystemUserIsolationAndTraversal(t *testing.T) {
@@ -68,6 +68,6 @@ func TestDatabaseFilesystemUserIsolationAndTraversal(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if _, err := writer.WriteAt([]byte("secret"), 0); err != nil { t.Fatal(err) }
 	if err := writer.(io.Closer).Close(); err != nil { t.Fatal(err) }
-	if _, err := other.stat("private"); !os.IsNotExist(err) && err == nil { t.Fatal("other user can see private directory") }
+	if _, err := other.stat("private"); !os.IsNotExist(err) { t.Fatalf("other user can see private directory (stat error: %v)", err) }
 	if _, err := fs.stat("../outside"); !os.IsPermission(err) { t.Fatalf("traversal error = %v, want permission denied", err) }
 }
