@@ -98,9 +98,11 @@ func main() {
 		logger.Fatalf("Failed to create data directory: %v", err)
 	}
 	// Ensure base users root exists (where user root dirs will be created)
-	usersBase := getEnvOrDefault("BASE_FS_ROOT", "./data/fs")
-	if err := os.MkdirAll(usersBase, 0755); err != nil {
-		logger.Warnf("Failed to create USERS_ROOT (%s): %v", usersBase, err)
+	storageBackend := strings.ToLower(getEnvOrDefault("STORAGE_BACKEND", "filesystem"))
+	if storageBackend != "filesystem" && storageBackend != "database" { logger.Fatalf("Invalid STORAGE_BACKEND %q: expected filesystem or database", storageBackend) }
+	if storageBackend == "filesystem" {
+		usersBase := getEnvOrDefault("BASE_FS_ROOT", "./data/fs")
+		if err := os.MkdirAll(usersBase, 0755); err != nil { logger.Warnf("Failed to create USERS_ROOT (%s): %v", usersBase, err) }
 	}
 
 	logger.Infof("Starting SFTP server on %s", listenAddr)
@@ -229,7 +231,7 @@ func main() {
 								channel.Close()
 								return
 							}
-							handler := &SftpHandler{user: user, logger: logger}
+							handler := &SftpHandler{user: user, logger: logger, storageBackend: storageBackend}\n\t\t\tif storageBackend == "database" {\n\t\t\t\thandler.dbFS = &databaseFileSystem{db: store.db, dbType: store.dbType, userID: user.ID}\n\t\t\t\tif err := handler.dbFS.ensureRoot(); err != nil { logger.Errorf("Failed to initialise virtual root for %s: %v", username, err); channel.Close(); return }\n\t\t\t}
 							handlers := sftp.Handlers{FileGet: handler, FilePut: handler, FileCmd: handler, FileList: handler}
 							server := sftp.NewRequestServer(channel, handlers)
 							if err := server.Serve(); err == io.EOF {
