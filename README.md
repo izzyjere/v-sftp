@@ -10,7 +10,7 @@ A minimal, self-hosted SFTP server written in Go. It supports password and publi
 - Permission bitmask per user: 1=Read, 2=List, 4=Write, 8=Delete
 - Auto‑applies DB schema at startup if the `sftp_users` table is missing (uses `sqlite_ddl.sql` or `postgres_ddl.sql`)
 - Rotating structured logs via lumberjack + zap
-- Setstat support: chmod, timestamps, chown (non-Windows), and safe truncate (Size>0)
+- Setstat support: chmod, timestamps and safe truncate (Size>0); host ownership changes apply only to filesystem mode
 
 
 ## Stack and Project Metadata
@@ -68,7 +68,7 @@ LOG_LEVEL=info
 `STORAGE_BACKEND` selects one backend for the whole server; users cannot select different backends.
 
 - `filesystem` (default): preserves the existing per-user directory roots under `BASE_FS_ROOT`.
-- `database`: stores each user’s directory entries, file metadata and file contents in the configured SQL database (`BLOB` in SQLite, `BYTEA` in PostgreSQL). The host SSH key and application logs remain ordinary files. Database paths are isolated by authenticated user ID. Upload contents are published when the SFTP write handle closes.
+- `database`: stores each user’s directory entries, file metadata and file contents in the configured SQL database (`BLOB` in SQLite, `BYTEA` in PostgreSQL). The host SSH key and application logs remain ordinary files. Database paths are isolated by authenticated user ID. Upload contents are published when the SFTP write handle closes. In database mode, `root_path` is not used; each user receives a virtual root in the database.
 
 Changing the setting does not migrate existing files between backends. Select the backend before creating files, or migrate data separately.
 
