@@ -199,12 +199,13 @@ func (fs *databaseFileSystem) setstat(name string, attrs *sftp.Attributes) error
 	if attrs == nil { return nil }
 	name, err := fs.clean(name); if err != nil { return err }
 	e, err := fs.get(name); if err != nil { return err }
-	mode, mod := int64(e.mode.Perm()), e.mod
+	mode, mod, atime := int64(e.mode.Perm()), e.mod, e.atime
 	if attrs.Mode != 0 { mode = int64(attrs.Mode & 0777) }
 	if attrs.Mtime != 0 { mod = time.Unix(int64(attrs.Mtime),0) }
+	if attrs.Atime != 0 { atime = time.Unix(int64(attrs.Atime),0) }
 	targetSize := int64(attrs.Size)
 	if targetSize > 0 && !e.dir { if int64(len(e.data)) > targetSize { e.data=e.data[:int(targetSize)] } else { e.data=append(e.data,make([]byte,int(targetSize)-len(e.data))...) } }
-	_, err = fs.db.Exec(fs.q("UPDATE sftp_files SET mode=?,content=?,size=?,mod_time=? WHERE user_id=? AND path=?"), mode, nullableContent(e.dir,e.data),len(e.data),mod,fs.userID,name)
+	_, err = fs.db.Exec(fs.q("UPDATE sftp_files SET mode=?,content=?,size=?,mod_time=?,access_time=? WHERE user_id=? AND path=?"), mode, nullableContent(e.dir,e.data),len(e.data),mod,atime,fs.userID,name)
 	return err
 }
 func nullableContent(dir bool, b []byte) any { if dir { return nil }; return b }
