@@ -231,7 +231,11 @@ func main() {
 								channel.Close()
 								return
 							}
-							handler := &SftpHandler{user: user, logger: logger, storageBackend: storageBackend}\n\t\t\tif storageBackend == "database" {\n\t\t\t\thandler.dbFS = &databaseFileSystem{db: store.db, dbType: store.dbType, userID: user.ID}\n\t\t\t\tif err := handler.dbFS.ensureRoot(); err != nil { logger.Errorf("Failed to initialise virtual root for %s: %v", username, err); channel.Close(); return }\n\t\t\t}
+							handler := &SftpHandler{user: user, logger: logger, storageBackend: storageBackend}
+			if storageBackend == "database" {
+				handler.dbFS = &databaseFileSystem{db: store.db, dbType: store.dbType, userID: user.ID}
+				if err := handler.dbFS.ensureRoot(); err != nil { logger.Errorf("Failed to initialise virtual root for %s: %v", username, err); channel.Close(); return }
+			}
 							handlers := sftp.Handlers{FileGet: handler, FilePut: handler, FileCmd: handler, FileList: handler}
 							server := sftp.NewRequestServer(channel, handlers)
 							if err := server.Serve(); err == io.EOF {
