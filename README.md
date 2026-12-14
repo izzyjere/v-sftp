@@ -44,7 +44,8 @@ The server reads configuration from a `.env` file at startup (required). If the 
   - PostgreSQL example: `DB_TYPE=postgres`, `DB_DSN=postgres://user:pass@host:5432/dbname?sslmode=disable`
 - LISTEN_ADDR: TCP address for the SFTP server (default: `0.0.0.0:2022`).
 - HOST_KEY_PATH: Path to SSH host private key file (default: `./data/host_key`). If missing, a new RSA key will be generated here on first run.
-- BASE_FS_ROOT: Base directory under which each user’s root directory is created or enforced (default: `./data/fs`).
+- STORAGE_BACKEND: Storage backend for the entire server: `filesystem` (default) or `database`.
+- BASE_FS_ROOT: Filesystem backend only. Base directory under which each user’s root directory is created or enforced (default: `./data/fs`).
 - LOG_PATH: Log file path (default: `./logs/sftp.log`). Directory is created if needed.
 - LOG_LEVEL: `info` (default) or `debug`.
 
@@ -55,11 +56,21 @@ DB_TYPE=sqlite
 DB_DSN=./data/sftp.db
 LISTEN_ADDR=0.0.0.0:2022
 HOST_KEY_PATH=./data/host_key
+STORAGE_BACKEND=filesystem
 BASE_FS_ROOT=./data/fs
 LOG_PATH=./logs/sftp.log
 LOG_LEVEL=info
 ```
 
+
+## Storage backends
+
+`STORAGE_BACKEND` selects one backend for the whole server; users cannot select different backends.
+
+- `filesystem` (default): preserves the existing per-user directory roots under `BASE_FS_ROOT`.
+- `database`: stores each user’s directory entries, file metadata and file contents in the configured SQL database (`BLOB` in SQLite, `BYTEA` in PostgreSQL). The host SSH key and application logs remain ordinary files. Database paths are isolated by authenticated user ID. Upload contents are published when the SFTP write handle closes.
+
+Changing the setting does not migrate existing files between backends. Select the backend before creating files, or migrate data separately.
 
 ## Database and Users
 On startup, the server checks for a `sftp_users` table and applies the appropriate DDL file if it’s missing:
