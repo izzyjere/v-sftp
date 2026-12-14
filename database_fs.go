@@ -152,14 +152,12 @@ func (fs *databaseFileSystem) list(name string) ([]os.FileInfo, error) {
 	}
 	return out, rows.Err()
 }
-func namePrefix(name string) string { if name == "" { return "%" }; return name + "/%" }
-
 func (fs *databaseFileSystem) remove(name string, recursive bool) error {
 	name, err := fs.clean(name); if err != nil { return err }; if name == "" { return os.ErrPermission }
 	e, err := fs.get(name); if err != nil { return err }
 	if e.dir && !recursive {
 		var count int
-		err = fs.db.QueryRow(fs.q("SELECT COUNT(*) FROM sftp_files WHERE user_id=? AND path LIKE ?"), fs.userID, namePrefix(name)).Scan(&count)
+		err = fs.db.QueryRow(fs.q("SELECT COUNT(*) FROM sftp_files WHERE user_id=? AND substr(path,1,?)=?"), fs.userID, len(name)+1, name+"/").Scan(&count)
 		if err != nil { return err }; if count > 0 { return errors.New("directory not empty") }
 	}
 	_, err = fs.db.Exec(fs.q("DELETE FROM sftp_files WHERE user_id=? AND (path=? OR path LIKE ?)"), fs.userID, name, name+"/%")
