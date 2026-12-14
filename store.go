@@ -153,7 +153,7 @@ func ensureFilesystemSchema(db *sql.DB, dbType string) error {
 	if strings.EqualFold(dbType, "postgres") { payloadType = "BYTEA" }
 	ddl := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS sftp_files (
 		id BIGSERIAL PRIMARY KEY,
-		user_id BIGINT NOT NULL REFERENCES sftp_users(id) ON DELETE CASCADE,
+		user_id INTEGER NOT NULL REFERENCES sftp_users(id) ON DELETE CASCADE,
 		path TEXT NOT NULL,
 		is_directory BOOLEAN NOT NULL DEFAULT FALSE,
 		content %s,
@@ -165,7 +165,6 @@ func ensureFilesystemSchema(db *sql.DB, dbType string) error {
 	)`, payloadType)
 	if !strings.EqualFold(dbType, "postgres") {
 		ddl = strings.Replace(ddl, "BIGSERIAL PRIMARY KEY", "INTEGER PRIMARY KEY AUTOINCREMENT", 1)
-		ddl = strings.Replace(ddl, "BIGINT NOT NULL REFERENCES", "INTEGER NOT NULL REFERENCES", 1)
 		ddl = strings.ReplaceAll(ddl, "TIMESTAMP NOT NULL", "DATETIME NOT NULL")
 	}
 	_, err := db.Exec(ddl)
