@@ -227,7 +227,9 @@ func (h *SftpHandler) Filecmd(r *sftp.Request) error {
 		default:
 			return os.ErrInvalid
 		}
-	}switch r.Method {\n\tcase SSH_FXP_REMOVE:
+	}
+	switch r.Method {
+	case SSH_FXP_REMOVE:
 		if !h.hasPermission(PermDelete) {
 			h.logger.Warnf("Delete permission denied for user: %s", h.user.Username)
 			return os.ErrPermission
